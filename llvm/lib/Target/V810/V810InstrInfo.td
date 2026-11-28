@@ -4,17 +4,17 @@ include "V810Subtargets.td"
 
 // split a 32-bit immediate into low and high bits
 def IMM32_LO16 : SDNodeXForm<imm, [{
-  int64_t lo = EvalLo(N->getSExtValue());
+  uint16_t lo = EvalLo(N->getSExtValue());
   return CurDAG->getTargetConstant(lo, SDLoc(N), MVT::i32);
 }]>;
 def IMM32_HI16 : SDNodeXForm<imm, [{
-  int64_t hi = EvalHi(N->getSExtValue());
+  uint16_t hi = EvalHi(N->getSExtValue());
   return CurDAG->getTargetConstant(hi, SDLoc(N), MVT::i32);
 }]>;
 
 // grab the high 16 bits from a 32-bit immediate
 def HI16 : SDNodeXForm<imm, [{
-  int64_t hi = EvalHi0(N->getSExtValue());
+  uint16_t hi = EvalHi0(N->getSExtValue());
   return CurDAG->getTargetConstant(hi, SDLoc(N), MVT::i32);
 }]>;
 

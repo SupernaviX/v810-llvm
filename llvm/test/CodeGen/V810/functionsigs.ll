@@ -86,3 +86,26 @@ define i64 @i64Test(i64 %p1, i64 %p2) {
     %res = add i64 %p1, %p2
     ret i64 %res
 }
+
+define float @floatTest(float %p1, float %p2) {
+; CHECK-LABEL: floatTest:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addf.s r7, r6
+; CHECK-NEXT:    mov r6, r10
+; CHECK-NEXT:    jmp [r31]
+    %res = fadd float %p1, %p2
+    ret float %res
+}
+
+define double @doubleTest(double %p1, double %p2) {
+; CHECK-LABEL: doubleTest:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    add -4, r3
+; CHECK-NEXT:    st.w r31, 0[r3] # 4-byte Folded Spill
+; CHECK-NEXT:    jal __adddf3
+; CHECK-NEXT:    ld.w 0[r3], r31 # 4-byte Folded Reload
+; CHECK-NEXT:    add 4, r3
+; CHECK-NEXT:    jmp [r31]
+    %res = fadd double %p1, %p2
+    ret double %res
+}

@@ -711,10 +711,10 @@ V810AsmParser::parseV810AsmOperand(std::unique_ptr<V810Operand> &Op) {
 static bool evalPseudoOp(V810MCExpr::Specifier S, int64_t &Value) {
   switch (S) {
   case V810::S_V810_LO:
-    Value = EvalLo(Value);
+    Value = (int16_t) EvalLo(Value);
     return true;
   case V810::S_V810_HI:
-    Value = EvalHi(Value);
+    Value = (int16_t) EvalHi(Value);
     return true;
   default:
     return false;

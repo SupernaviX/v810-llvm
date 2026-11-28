@@ -73,17 +73,17 @@ namespace llvm {
   }
 
   // logic for HI and LO
-  inline static int64_t EvalLo(int64_t Value) {
-    return (int16_t) Value;
+  inline static uint16_t EvalLo(int64_t Value) {
+    return Value;
   }
-  inline static int64_t EvalHi(int64_t Value) {
+  inline static uint16_t EvalHi(int64_t Value) {
     // if LO is negative, increment HI to compensate
-    return (int16_t) ((Value >> 16) + (Value >> 15 & 1));
+    return ((Value >> 16) + (Value >> 15 & 1));
   }
 
   // Just grab the high bits, without compensating for the low sign
-  inline static int64_t EvalHi0(int64_t Value) {
-    return (int16_t) (Value >> 16);
+  inline static uint16_t EvalHi0(int64_t Value) {
+    return (Value >> 16);
   }
 }
 

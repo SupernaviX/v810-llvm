@@ -675,8 +675,8 @@ static SDValue LowerConstantFP(SDValue Op, SelectionDAG &DAG) {
     return SDValue(DAG.getMachineNode(V810::ADDI, DL, ResType, R0, SDValueLo), 0);
   }
 
-  uint64_t ValueHi = EvalHi(Value);
-  uint64_t ValueLo = EvalLo(Value);
+  uint16_t ValueHi = EvalHi(Value);
+  uint16_t ValueLo = EvalLo(Value);
 
   SDValue Result = DAG.getRegister(V810::R0, ResType);
   if (ValueHi) {

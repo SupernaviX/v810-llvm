@@ -87,8 +87,8 @@ bool V810DAGToDAGISel::SelectADDRri(SDValue Addr,
   if (ConstantSDNode *CN = dyn_cast<ConstantSDNode>(Addr)) {
     assert(isInt<32>(CN->getSExtValue()));
     // When working with constant addresses, MOVHI the high bits and stick the low bits in the offset
-    uint64_t lo = EvalLo(CN->getSExtValue());
-    uint64_t hi = EvalHi(CN->getSExtValue());
+    uint16_t lo = EvalLo(CN->getSExtValue());
+    uint16_t hi = EvalHi(CN->getSExtValue());
     if (hi == 0) {
       Base = CurDAG->getRegister(V810::R0, MVT::i32);
     } else {

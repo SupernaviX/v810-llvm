@@ -59,9 +59,9 @@ def V810SImm5AsmOperand : AsmOperandClass {
   let ParserMethod = "parseSImmOperand<5>";
 }
 
-def V810UImm16AsmOperand : AsmOperandClass {
-  let Name = "UImm16";
-  let ParserMethod = "parseUImmOperand<16>";
+def V810Imm16AsmOperand : AsmOperandClass {
+  let Name = "Imm16";
+  let ParserMethod = "parseImmOperand<16>";
 }
 
 def V810SImm16AsmOperand : AsmOperandClass {
@@ -77,9 +77,9 @@ def simm5Op : Operand<i32> {
   let DecoderMethod = "DecodeSIMM<5>";
   let ParserMatchClass = V810SImm5AsmOperand;
 }
-def uimm16Op : Operand<i32> {
+def imm16Op : Operand<i32> {
   let DecoderMethod = "DecodeUIMM<16>";
-  let ParserMatchClass = V810UImm16AsmOperand;
+  let ParserMatchClass = V810Imm16AsmOperand;
 }
 def simm16Op : Operand<i32> {
   let DecoderMethod = "DecodeSIMM<16>";
@@ -278,7 +278,7 @@ def MOVr : FormatI<0b000000,
 >;
 let isMoveImm = 1, isMoveReg = 1, isReMaterializable = 1, isAsCheapAsAMove = 1 in {
   def MOVHI : FormatV<0b101111,
-    (outs GenRegs:$r2), (ins GenRegs:$r1, simm16Op:$imm),
+    (outs GenRegs:$r2), (ins GenRegs:$r1, imm16Op:$imm),
     "movhi $imm, $r1, $r2",
     [], // no pattern matching because this is very situational
     [WriteI]
@@ -294,7 +294,7 @@ let isMoveImm = 1, isMoveReg = 1, isReMaterializable = 1, isAsCheapAsAMove = 1 i
 // Bit ops
 let Defs = [SR5], V810_ZFlag = 1, V810_SFlag = 1 in {
   def ANDI : FormatV<0b101101,
-    (outs GenRegs:$r2), (ins GenRegs:$r1, uimm16Op:$imm),
+    (outs GenRegs:$r2), (ins GenRegs:$r1, imm16Op:$imm),
     "andi $imm, $r1, $r2",
     [(set i32:$r2, (and GenRegs:$r1, uimm16:$imm))],
     [WriteALU]
@@ -308,7 +308,7 @@ let Defs = [SR5], V810_ZFlag = 1, V810_SFlag = 1 in {
   >;
 
   def ORI : FormatV<0b101100,
-    (outs GenRegs:$r2), (ins GenRegs:$r1, uimm16Op:$imm),
+    (outs GenRegs:$r2), (ins GenRegs:$r1, imm16Op:$imm),
     "ori $imm, $r1, $r2",
     [(set i32:$r2, (or GenRegs:$r1, uimm16:$imm))],
     [WriteALU]
@@ -322,7 +322,7 @@ let Defs = [SR5], V810_ZFlag = 1, V810_SFlag = 1 in {
   >;
 
   def XORI : FormatV<0b101110,
-    (outs GenRegs:$r2), (ins GenRegs:$r1, uimm16Op:$imm),
+    (outs GenRegs:$r2), (ins GenRegs:$r1, imm16Op:$imm),
     "xori $imm, $r1, $r2",
     [(set i32:$r2, (xor GenRegs:$r1, uimm16:$imm))],
     [WriteALU]

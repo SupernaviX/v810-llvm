@@ -47,7 +47,9 @@ class V810AsmParser : public MCTargetAsmParser {
   ParseStatus parseJumpTargetOperand(OperandVector &Operands, V810MCExpr::Specifier S);
   ParseStatus parseCondOperand(OperandVector &Operands);
   template<unsigned N>
-  ParseStatus parseImmOperand(OperandVector &Operands, int64_t Min, int64_t Max);
+  ParseStatus doParseImmOperand(OperandVector &Operands, int64_t Min, int64_t Max);
+  template<unsigned N>
+  ParseStatus parseImmOperand(OperandVector &Operands);
   template<unsigned N>
   ParseStatus parseUImmOperand(OperandVector &Operands);
   template<unsigned N>
@@ -137,7 +139,7 @@ public:
   }
   bool isUImm5() const { return isImm(); }
   bool isSImm5() const { return isImm(); }
-  bool isUImm16() const { return isImm(); }
+  bool isImm16() const { return isImm(); }
   bool isSImm16() const { return isImm(); }
 
   MCRegister getReg() const override {
@@ -240,7 +242,7 @@ public:
     addExpr(Inst, getImm());
   }
 
-  void addUImm16Operands(MCInst &Inst, unsigned N) const {
+  void addImm16Operands(MCInst &Inst, unsigned N) const {
     assert(N == 1 && "Invalid number of operands!");
 
     addExpr(Inst, getImm());
@@ -558,7 +560,7 @@ V810AsmParser::parseCondOperand(OperandVector &Operands) {
 // an immediate, but emitting a warning if the size is wrong
 template<unsigned N>
 ParseStatus
-V810AsmParser::parseImmOperand(OperandVector &Operands, int64_t Min, int64_t Max) {
+V810AsmParser::doParseImmOperand(OperandVector &Operands, int64_t Min, int64_t Max) {
   SMLoc Start = getLexer().getLoc();
 
   std::unique_ptr<V810Operand> Op;
@@ -589,14 +591,20 @@ V810AsmParser::parseImmOperand(OperandVector &Operands, int64_t Min, int64_t Max
 
 template<unsigned N>
 ParseStatus
+V810AsmParser::parseImmOperand(OperandVector &Operands) {
+  return doParseImmOperand<N>(Operands, minIntN(N), (int64_t)maxUIntN(N));
+}
+
+template<unsigned N>
+ParseStatus
 V810AsmParser::parseUImmOperand(OperandVector &Operands) {
-  return parseImmOperand<N>(Operands, N == 16 ? minIntN(N) : 0, (int64_t)maxUIntN(N));
+  return doParseImmOperand<N>(Operands, 0, (int64_t)maxUIntN(N));
 }
 
 template<unsigned N>
 ParseStatus
 V810AsmParser::parseSImmOperand(OperandVector &Operands) {
-  return parseImmOperand<N>(Operands, minIntN(N), maxIntN(N));
+  return doParseImmOperand<N>(Operands, minIntN(N), maxIntN(N));
 }
 
 // We need some slightly unusual logic to parse registers, and that seems hard to express in tablegen.

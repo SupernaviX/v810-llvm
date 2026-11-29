@@ -266,7 +266,7 @@ let isMoveImm = 1, isReMaterializable = 1, isAsCheapAsAMove = 1 in
 def MOVi : FormatII<0b010000,
   (outs GenRegs:$r2), (ins simm5Op:$imm),
   "mov $imm, $r2",
-  [(set i32:$r2, simm5:$imm)],
+  [], // pattern matching below handles it better
   [WriteI]
 >;
 let isMoveReg = 1, isReMaterializable = 1, isAsCheapAsAMove = 1  in

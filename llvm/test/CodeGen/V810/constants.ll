@@ -4,9 +4,18 @@
 define i32 @zeroConst() {
 ; CHECK-LABEL: zeroConst:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mov 0, r10
+; CHECK-NEXT:    mov r0, r10
 ; CHECK-NEXT:    jmp [r31]
     ret i32 0
+}
+
+define void @storeZeroConst(ptr %huh) {
+; CHECK-LABEL: storeZeroConst:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    st.w r0, 0[r6]
+; CHECK-NEXT:    jmp [r31]
+    store i32 0, ptr %huh, align 4
+    ret void
 }
 
 define i32 @smallPositiveConst() {

@@ -7,9 +7,9 @@ define i32 @sum(i32 %count, ...) {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    add -4, r3
 ; CHECK-NEXT:    addi 4, r3, r7
-; CHECK-NEXT:    mov 0, r10
 ; CHECK-NEXT:    cmp 0, r6
 ; CHECK-NEXT:    st.w r7, 0[r3]
+; CHECK-NEXT:    mov r0, r10
 ; CHECK-NEXT:    be .LBB0_2
 ; CHECK-NEXT:  .LBB0_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
@@ -50,8 +50,8 @@ define i32 @call_va_empty() {
 ; CHECK-LABEL: call_va_empty:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    add -4, r3
-; CHECK-NEXT:    mov 0, r6
 ; CHECK-NEXT:    st.w r31, 0[r3] # 4-byte Folded Spill
+; CHECK-NEXT:    mov r0, r6
 ; CHECK-NEXT:    jal sum
 ; CHECK-NEXT:    ld.w 0[r3], r31 # 4-byte Folded Reload
 ; CHECK-NEXT:    add 4, r3

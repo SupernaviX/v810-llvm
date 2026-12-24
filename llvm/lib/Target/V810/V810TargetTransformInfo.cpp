@@ -97,7 +97,8 @@ InstructionCost V810TTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx
 InstructionCost V810TTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CxtI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
   switch (Opcode) {
   // Floats
   case Instruction::FDiv:

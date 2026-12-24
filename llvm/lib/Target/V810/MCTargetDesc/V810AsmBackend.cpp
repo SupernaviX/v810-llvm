@@ -75,22 +75,18 @@ namespace {
     V810AsmBackend(const MCSubtargetInfo &STI, Triple::OSType OSType)
       : MCAsmBackend(endianness::little),
         OSType(OSType),
-        IsV830(STI.getTargetTriple().isV830()) {}
-
-    std::optional<MCFixupKind> getFixupKind(StringRef Name) const override {
-      unsigned Type;
-      Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
+        IsV830(STI.getTargetTriple().isV830()) {
+      constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/V810.def"
 #undef ELF_RELOC
-                 .Case("BFD_RELOC_NONE", ELF::R_V810_NONE)
-                 .Case("BFD_RELOC_8", ELF::R_V810_8)
-                 .Case("BFD_RELOC_16", ELF::R_V810_16)
-                 .Case("BFD_RELOC_32", ELF::R_V810_32)
-                 .Default(-1u);
-      if (Type == -1u)
-        return std::nullopt;
-      return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
+                 {{"BFD_RELOC_NONE"}, ELF::R_V810_NONE},
+                 {{"BFD_RELOC_8"}, ELF::R_V810_8},
+                 {{"BFD_RELOC_16"}, ELF::R_V810_16},
+                 {{"BFD_RELOC_32"}, ELF::R_V810_32},
+      };
+      static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+      TargetRelocKinds = RelocKinds;
     }
 
     MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override {

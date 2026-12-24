@@ -1,6 +1,8 @@
 // UNSUPPORTED: system-darwin
 // RUN: %clang_analyze_cc1 -w -analyzer-checker=debug.DumpLiveExprs %s 2>&1\
 // RUN:   | FileCheck %s
+// RUN: %clang_analyze_cc1 -w -analyzer-checker=debug.DumpLiveExprs %s 2>&1\
+// RUN:   | FileCheck %s --check-prefix=NONULL
 
 int coin();
 
@@ -492,3 +494,12 @@ int shortCircuitingBinaryOperator(bool b) {
 // CHECK-NEXT: IntegerLiteral {{.*}} 'int' 0
 // CHECK-EMPTY:
 // CHECK-NEXT: IntegerLiteral {{.*}} 'int' 1
+
+// A missing for-loop condition must not be reported as a null live expression.
+// NONULL-NOT: <<<NULL>>>
+void forWithoutCondition(int n) {
+  for (;;) {
+    if (n)
+      break;
+  }
+}

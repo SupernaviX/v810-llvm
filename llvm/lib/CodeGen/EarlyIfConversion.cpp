@@ -16,6 +16,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/EarlyIfConversion.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
@@ -41,47 +42,12 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "early-ifcvt"
-
-// Absolute maximum number of instructions allowed per speculated block.
-// This bypasses all other heuristics, so it should be set fairly high.
-static cl::opt<unsigned>
-BlockInstrLimit("early-ifcvt-limit", cl::init(30), cl::Hidden,
-  cl::desc("Maximum number of instructions per speculated block."));
-
-// Stress testing mode - disable heuristics.
-static cl::opt<bool> Stress("stress-early-ifcvt", cl::Hidden,
-  cl::desc("Turn all knobs to 11"));
-
-// Enable analysis of data dependent branches (conditions derived from loads).
-static cl::opt<bool> EnableDataDependentBranchAnalysis(
-    "enable-early-ifcvt-data-dependent", cl::Hidden, cl::init(false),
-    cl::desc("Enable hard-to-predict branch analysis for if-conversion"));
-
-// Limit the number steps we take when searching conditions that depend on
-// values recently loaded from memory.
-static cl::opt<unsigned>
-    MaxNumSteps("early-ifcvt-max-steps", cl::Hidden, cl::init(16),
-                cl::desc("Limit the number of steps taken when searching for a "
-                         "recently loaded value"));
-
-// Limit the work done when looking for calls between a load and the condition
-// it feeds.
-static cl::opt<unsigned> MaxRegionInstrs(
-    "early-ifcvt-max-region-instrs", cl::Hidden, cl::init(64),
-    cl::desc("Limit the number of blocks and instructions examined when "
-             "searching for calls between a load and the condition it feeds"));
-
-static cl::opt<unsigned> ColdEdgeThreshold(
-    "early-ifcvt-cold-edge-threshold", cl::Hidden, cl::init(1),
-    cl::desc("Cold edge probability threshold in percent for using no "
-             "critical-path extension budget (0 disables the threshold)"));
 
 STATISTIC(NumDiamondsSeen,  "Number of diamonds");
 STATISTIC(NumDiamondsConv,  "Number of diamonds converted");
@@ -116,6 +82,7 @@ STATISTIC(NumStronglyBiased,
 //
 namespace {
 class SSAIfConv {
+  const CodeGenOptions *Opts;
   const TargetInstrInfo *TII;
   const TargetRegisterInfo *TRI;
   MachineRegisterInfo *MRI;
@@ -185,6 +152,11 @@ private:
   /// Return false if any dependency is incompatible with if conversion.
   bool InstrDependenciesAllowIfConv(MachineInstr *I);
 
+  /// If Reg is defined in Head, add its defining instruction to InsertAfter.
+  /// Returns false if the definition is a terminator, which cannot be
+  /// speculated below.
+  bool regDependencyAllowsIfConv(Register Reg, const MachineBasicBlock *User);
+
   /// Predicate all instructions of the basic block with current condition
   /// except for terminators. Reverse the condition if ReversePredicate is set.
   void PredicateBlock(MachineBasicBlock *MBB, bool ReversePredicate);
@@ -201,6 +173,7 @@ private:
 public:
   /// init - Initialize per-function data structures.
   void init(MachineFunction &MF) {
+    Opts = &getCodeGenOptions(MF);
     TII = MF.getSubtarget().getInstrInfo();
     TRI = MF.getSubtarget().getRegisterInfo();
     MRI = &MF.getRegInfo();
@@ -248,9 +221,9 @@ bool SSAIfConv::canSpeculateInstrs(MachineBasicBlock *MBB) {
     if (MI.isDebugInstr())
       continue;
 
-    if (++InstrCount > BlockInstrLimit && !Stress) {
+    if (++InstrCount > Opts->early_ifcvt_limit && !Opts->stress_early_ifcvt) {
       LLVM_DEBUG(dbgs() << printMBBReference(*MBB) << " has more than "
-                        << BlockInstrLimit << " instructions.\n");
+                        << Opts->early_ifcvt_limit << " instructions.\n");
       return false;
     }
 
@@ -282,6 +255,22 @@ bool SSAIfConv::canSpeculateInstrs(MachineBasicBlock *MBB) {
   return true;
 }
 
+bool SSAIfConv::regDependencyAllowsIfConv(Register Reg,
+                                          const MachineBasicBlock *User) {
+  if (!Reg.isVirtual())
+    return true;
+  MachineInstr *DefMI = MRI->getVRegDef(Reg);
+  if (!DefMI || DefMI->getParent() != Head)
+    return true;
+  if (InsertAfter.insert(DefMI).second)
+    LLVM_DEBUG(dbgs() << printMBBReference(*User) << " depends on " << *DefMI);
+  if (DefMI->isTerminator()) {
+    LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
+    return false;
+  }
+  return true;
+}
+
 /// Check that there is no dependencies preventing if conversion.
 ///
 /// If instruction uses any values that are defined in the head basic block,
@@ -301,18 +290,10 @@ bool SSAIfConv::InstrDependenciesAllowIfConv(MachineInstr *I) {
       for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg()))
         ClobberedRegUnits.set(static_cast<unsigned>(Unit));
 
-    if (!MO.readsReg() || !Reg.isVirtual())
+    if (!MO.readsReg())
       continue;
-    MachineInstr *DefMI = MRI->getVRegDef(Reg);
-    if (!DefMI || DefMI->getParent() != Head)
-      continue;
-    if (InsertAfter.insert(DefMI).second)
-      LLVM_DEBUG(dbgs() << printMBBReference(*I->getParent()) << " depends on "
-                        << *DefMI);
-    if (DefMI->isTerminator()) {
-      LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
+    if (!regDependencyAllowsIfConv(Reg, I->getParent()))
       return false;
-    }
   }
   return true;
 }
@@ -343,9 +324,9 @@ bool SSAIfConv::canPredicateInstrs(MachineBasicBlock *MBB) {
     if (I->isDebugInstr())
       continue;
 
-    if (++InstrCount > BlockInstrLimit && !Stress) {
+    if (++InstrCount > Opts->early_ifcvt_limit && !Opts->stress_early_ifcvt) {
       LLVM_DEBUG(dbgs() << printMBBReference(*MBB) << " has more than "
-                        << BlockInstrLimit << " instructions.\n");
+                        << Opts->early_ifcvt_limit << " instructions.\n");
       return false;
     }
 
@@ -796,8 +777,8 @@ void SSAIfConv::convertIf(SmallVectorImpl<MachineBasicBlock *> &RemoveBlocks,
 
 namespace {
 class EarlyIfConverter {
+  const CodeGenOptions &Opts;
   const TargetInstrInfo *TII = nullptr;
-  const TargetRegisterInfo *TRI = nullptr;
   const TargetSubtargetInfo *STI = nullptr;
   MachineRegisterInfo *MRI = nullptr;
   MachineDominatorTree *DomTree = nullptr;
@@ -812,9 +793,10 @@ class EarlyIfConverter {
   DenseMap<const MachineBasicBlock *, unsigned> NoCallBlocksCache;
 
 public:
-  EarlyIfConverter(MachineDominatorTree &DT, MachineLoopInfo &LI,
-                   MachineTraceMetrics &MTM, MachineBranchProbabilityInfo &MBPI)
-      : DomTree(&DT), Loops(&LI), Traces(&MTM), MBPI(MBPI) {}
+  EarlyIfConverter(const CodeGenOptions &Opts, MachineDominatorTree &DT,
+                   MachineLoopInfo &LI, MachineTraceMetrics &MTM,
+                   MachineBranchProbabilityInfo &MBPI)
+      : Opts(Opts), DomTree(&DT), Loops(&LI), Traces(&MTM), MBPI(MBPI) {}
   EarlyIfConverter() = delete;
 
   bool run(MachineFunction &MF);
@@ -928,10 +910,11 @@ bool EarlyIfConverter::hasCallOrLoopInRange(const MachineInstr *From,
   unsigned NumScanned = 0;
   auto HitSearchLimit = [&](unsigned N) {
     NumScanned += N;
-    if (NumScanned <= MaxRegionInstrs)
+    if (NumScanned <= Opts.early_ifcvt_max_region_instrs)
       return false;
     LLVM_DEBUG(dbgs() << "  hasCallOrLoopInRange scanned more than "
-                      << MaxRegionInstrs << " instructions\n");
+                      << Opts.early_ifcvt_max_region_instrs
+                      << " instructions\n");
     return true;
   };
   auto FoundCall = [](const MachineInstr &MI) {
@@ -1050,7 +1033,8 @@ bool EarlyIfConverter::doOperandsComeFromMemory(
 
   Worklist.push_back(DefMI);
 
-  while (!Worklist.empty() && VisitedInstrs.size() < MaxNumSteps) {
+  while (!Worklist.empty() &&
+         VisitedInstrs.size() < Opts.early_ifcvt_max_steps) {
     const MachineInstr *MI = Worklist.pop_back_val();
     if (!VisitedInstrs.insert(MI).second)
       continue;
@@ -1155,7 +1139,7 @@ template <typename Remark> Remark &operator<<(Remark &R, Cycles C) {
 ///
 bool EarlyIfConverter::shouldConvertIf() {
   // Stress testing mode disables all cost considerations.
-  if (Stress)
+  if (Opts.stress_early_ifcvt)
     return true;
 
   // Do not try to if-convert if the condition has a high chance of being
@@ -1205,7 +1189,7 @@ bool EarlyIfConverter::shouldConvertIf() {
   // extending the critical path: it is unlikely to mispredict often enough
   // to recover the extra latency from if-conversion.
   bool DataDependent = false;
-  if (EnableDataDependentBranchAnalysis)
+  if (Opts.enable_early_ifcvt_data_dependent)
     DataDependent = isConditionDataDependent();
 
   const unsigned MispredictPenalty = STI->getMispredictionPenalty();
@@ -1214,7 +1198,8 @@ bool EarlyIfConverter::shouldConvertIf() {
   const BranchProbability ColdProb =
       std::min(MBPI.getEdgeProbability(IfConv.Head, IfConv.TBB),
                MBPI.getEdgeProbability(IfConv.Head, IfConv.FBB));
-  const unsigned ColdEdgePercent = std::min(ColdEdgeThreshold.getValue(), 50U);
+  const unsigned ColdEdgePercent =
+      std::min(Opts.early_ifcvt_cold_edge_threshold, 50U);
   const bool StronglyBiased =
       ColdProb < BranchProbability(ColdEdgePercent, 100);
   if (StronglyBiased) {
@@ -1426,7 +1411,6 @@ bool EarlyIfConverter::run(MachineFunction &MF) {
     return false;
 
   TII = STI->getInstrInfo();
-  TRI = STI->getRegisterInfo();
   MRI = &MF.getRegInfo();
   MinInstr = nullptr;
 
@@ -1453,7 +1437,7 @@ EarlyIfConverterPass::run(MachineFunction &MF,
   MachineBranchProbabilityInfo &MBPI =
       MFAM.getResult<MachineBranchProbabilityAnalysis>(MF);
 
-  EarlyIfConverter Impl(MDT, LI, MTM, MBPI);
+  EarlyIfConverter Impl(getCodeGenOptions(MF), MDT, LI, MTM, MBPI);
   bool Changed = Impl.run(MF);
   if (!Changed)
     return PreservedAnalyses::all();
@@ -1477,7 +1461,7 @@ bool EarlyIfConverterLegacy::runOnMachineFunction(MachineFunction &MF) {
   MachineBranchProbabilityInfo &MBPI =
       getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
 
-  return EarlyIfConverter(MDT, LI, MTM, MBPI).run(MF);
+  return EarlyIfConverter(getCodeGenOptions(MF), MDT, LI, MTM, MBPI).run(MF);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1487,9 +1471,7 @@ bool EarlyIfConverterLegacy::runOnMachineFunction(MachineFunction &MF) {
 namespace {
 class EarlyIfPredicator : public MachineFunctionPass {
   const TargetInstrInfo *TII = nullptr;
-  const TargetRegisterInfo *TRI = nullptr;
   TargetSchedModel SchedModel;
-  MachineRegisterInfo *MRI = nullptr;
   MachineDominatorTree *DomTree = nullptr;
   MachineBranchProbabilityInfo *MBPI = nullptr;
   MachineLoopInfo *Loops = nullptr;
@@ -1594,8 +1576,6 @@ bool EarlyIfPredicator::runOnMachineFunction(MachineFunction &MF) {
 
   const TargetSubtargetInfo &STI = MF.getSubtarget();
   TII = STI.getInstrInfo();
-  TRI = STI.getRegisterInfo();
-  MRI = &MF.getRegInfo();
   SchedModel.init(&STI);
   DomTree = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   Loops = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();

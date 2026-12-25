@@ -70,6 +70,7 @@ public:
     mips64,      // MIPS64: mips64, mips64r6, mipsn32, mipsn32r6
     mips64el,    // MIPS64EL: mips64el, mips64r6el, mipsn32el, mipsn32r6el
     msp430,      // MSP430: msp430
+    nanomips,    // nanoMIPS (little endian): nanomips
     ppc,         // PPC: powerpc
     ppcle,       // PPCLE: powerpc (little endian)
     ppc64,       // PPC64: powerpc64, ppu
@@ -84,6 +85,7 @@ public:
     sparcv9,     // Sparcv9: Sparcv9
     sparcel,     // Sparc: (endianness = little). NB: 'Sparcle' is a CPU variant
     systemz,     // SystemZ: s390x
+    systemz32,   // SystemZ32: s390
     // OpenASIP (http://openasip.org) / big endian 32b targets: tce
     tce,
     // OpenASIP (http://openasip.org) / little endian 32b targets: tcele
@@ -98,6 +100,7 @@ public:
     xtensa,         // Tensilica: Xtensa
     nvptx,          // NVPTX: 32-bit
     nvptx64,        // NVPTX: 64-bit
+    pisa,           // PISA: Intel GPU portable ISA (64-bit)
     amdil,          // AMDIL
     amdil64,        // AMDIL with 64-bit pointers
     hsail,          // AMD HSAIL
@@ -276,6 +279,7 @@ public:
     AMDGPUSubArch1250S,
     AMDGPUSubArch1250,
     AMDGPUSubArch1251,
+    AMDGPUSubArch1260,
 
     AMDGPUSubArch13,
     AMDGPUSubArch1310,
@@ -300,7 +304,8 @@ public:
     OpenEmbedded,
     Intel,
     Meta,
-    LastVendorType = Meta
+    Nintendo,
+    LastVendorType = Nintendo
   };
   enum OSType {
     UnknownOS,
@@ -354,7 +359,8 @@ public:
     Firmware,
     QURT,
     H2,
-    LastOSType = H2
+    NintendoOS,
+    LastOSType = NintendoOS
   };
   enum EnvironmentType {
     UnknownEnvironment,
@@ -759,6 +765,8 @@ public:
 
   bool isOSIAMCU() const { return getOS() == Triple::ELFIAMCU; }
 
+  bool isNintendoOS() const { return getOS() == Triple::NintendoOS; }
+
   bool isOSUnknown() const { return getOS() == Triple::UnknownOS; }
 
   bool isGNUEnvironment() const {
@@ -995,6 +1003,9 @@ public:
     return getArch() == Triple::nvptx || getArch() == Triple::nvptx64;
   }
 
+  /// Tests whether the target is PISA (64-bit only).
+  bool isPISA() const { return getArch() == Triple::pisa; }
+
   /// Tests whether the target is AMDGCN
   bool isAMDGCN() const { return getArch() == Triple::amdgpu; }
 
@@ -1137,6 +1148,9 @@ public:
     return getArch() == Triple::mips64 || getArch() == Triple::mips64el;
   }
 
+  /// Tests whether the target is nanoMIPS.
+  bool isNanoMips() const { return getArch() == Triple::nanomips; }
+
   /// Tests whether the target is MIPS (little and big endian, 32- or 64-bit).
   bool isMIPS() const { return isMIPS32() || isMIPS64(); }
 
@@ -1195,7 +1209,9 @@ public:
   bool isSPARC() const { return isSPARC32() || isSPARC64(); }
 
   /// Tests whether the target is SystemZ.
-  bool isSystemZ() const { return getArch() == Triple::systemz; }
+  bool isSystemZ() const {
+    return getArch() == Triple::systemz || getArch() == Triple::systemz32;
+  }
 
   /// Tests whether the target is V810.
   bool isV810() const { return getArch() == Triple::v810; }
@@ -1293,8 +1309,12 @@ public:
 
   /// Tests whether the target supports comdat
   bool supportsCOMDAT() const {
+    // NVPTX is formatted as ELF, which does support COMDAT, unlike the other
+    // formats listed here.  However, it is compiled to PTX, assembled by ptxas
+    // into a cubin, which is linked by nvlink, and neither of those tools
+    // honors COMDAT.
     return !(isOSBinFormatMachO() || isOSBinFormatXCOFF() ||
-             isOSBinFormatDXContainer());
+             isOSBinFormatDXContainer() || isNVPTX());
   }
 
   /// Tests whether the target supports debug entry values.
@@ -1329,6 +1349,11 @@ public:
   bool hasDefaultTLSDESC() const {
     return isAArch64() || (isAndroid() && isRISCV64()) || isOSFuchsia();
   }
+
+  /// Tests whether the target's math library may set errno. Targets where
+  /// math_errhandling never includes MATH_ERRNO, or which have no errno, return
+  /// false.
+  LLVM_ABI bool supportsMathErrno() const;
 
   /// Tests whether the target uses -data-sections as default.
   bool hasDefaultDataSections() const {
@@ -1424,7 +1449,9 @@ public:
   LLVM_ABI bool isCompatibleWith(const Triple &Other) const;
 
   /// Test whether the target triple is for a GPU.
-  bool isGPU() const { return isSPIROrSPIRV() || isNVPTX() || isAMDGPU(); }
+  bool isGPU() const {
+    return isSPIROrSPIRV() || isNVPTX() || isPISA() || isAMDGPU();
+  }
 
   /// Merge target triples.
   LLVM_ABI std::string merge(const Triple &Other) const;
@@ -1494,6 +1521,9 @@ public:
                                            const VersionTuple &Version);
 
   LLVM_ABI ExceptionHandling getDefaultExceptionHandling() const;
+
+  /// Returns the relocation model used by the target if none is specified.
+  LLVM_ABI Reloc::Model getDefaultRelocModel() const;
 
   /// Compute the LLVM IR data layout string based on the triple. Some targets
   /// customize the layout based on the ABIName string.

@@ -1,3 +1,4 @@
+#include "RelocScan.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
@@ -16,6 +17,8 @@ public:
   V810(Ctx &);
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
 };
@@ -37,9 +40,10 @@ RelExpr V810::getRelExpr(RelType type, const Symbol &s,
   case R_V810_LO:
   case R_V810_HI:
   case R_V810_HI_S:
-    return R_ABS;
   case R_V810_SDAOFF:
-    return RE_V810_GP;
+  case R_V810_ZDAOFF:
+  case R_V810_TDAOFF:
+    return R_ABS;
   case R_V810_DISP8:
   case R_V810_DISP16:
   case R_V810_DISP32:
@@ -50,6 +54,55 @@ RelExpr V810::getRelExpr(RelType type, const Symbol &s,
     Err(ctx) << getErrorLoc(ctx, loc) << "unknown relocation (" << type.v
              << ") against symbol " << &s;
     return R_NONE;
+  }
+}
+
+void V810::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                           unsigned shard) {
+  RelocScan rs(ctx, &sec, shard);
+  sec.relocations.reserve(rels.size());
+  for (auto it = rels.begin(); it != rels.end(); ++it) {
+    const Elf_Rela &rel = *it;
+    RelType type = rel.getType(false);
+    uint32_t symIndex = rel.getSymbol(false);
+    Symbol &sym = sec.file->getSymbol(symIndex);
+    uint64_t offset = rel.r_offset;
+    if (sym.isUndefined() && symIndex != 0 &&
+        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
+      continue;
+    int64_t addend = rel.r_addend;
+    RelExpr expr;
+    switch (type) {
+    case R_V810_NONE:
+      continue;
+
+    case R_V810_5:
+    case R_V810_8:
+    case R_V810_16:
+    case R_V810_32:
+    case R_V810_HI:
+    case R_V810_HI_S:
+    case R_V810_LO:
+    case R_V810_SDAOFF:
+    case R_V810_ZDAOFF:
+    case R_V810_TDAOFF:
+      expr = R_ABS;
+      break;
+
+    case R_V810_9_PCREL:
+    case R_V810_26_PCREL:
+    case R_V810_DISP8:
+    case R_V810_DISP16:
+    case R_V810_DISP32:
+      rs.processR_PC(type, offset, addend, sym);
+      continue;
+    default:
+      Err(ctx) << getErrorLoc(ctx, sec.content().data() + offset)
+               << "unknown relocation (" << type.v << ") against symbol "
+               << &sym;
+      continue;
+    }
+    rs.process(expr, type, offset, sym, addend);
   }
 }
 

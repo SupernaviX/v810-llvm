@@ -91,8 +91,8 @@ V810TargetLowering::V810TargetLowering(const TargetMachine &TM,
 
   setMaxAtomicSizeInBitsSupported(32);
   setMinCmpXchgSizeInBits(32);
-  setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i32, Custom);
-  setOperationAction(ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS, MVT::i32, Custom);
+  setOperationAction(ISD::ATOMIC_CMP_SWAP, {MVT::i1, MVT::i8, MVT::i16, MVT::i32}, Custom);
+  setOperationAction(ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS, {MVT::i1, MVT::i8, MVT::i16, MVT::i32}, Custom);
   setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, Custom);
 
   setOperationAction(ISD::TRAP, MVT::Other, Legal);
@@ -1068,4 +1068,16 @@ V810TargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, &V810::GenRegsRegClass);
   }
   return TargetLowering::getRegForInlineAsmConstraint(TRI, Constraint, VT);
+}
+
+void V810TargetLowering::ReplaceNodeResults(SDNode *N,
+                                            SmallVectorImpl<SDValue>& Results,
+                                            SelectionDAG &DAG) const {
+  switch (N->getOpcode()) {
+  default:
+    llvm_unreachable("Cannot ReplaceNodeResults");
+  case ISD::ATOMIC_CMP_SWAP:
+  case ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS:
+    return;
+  }
 }

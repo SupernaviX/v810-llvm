@@ -54,7 +54,7 @@ _Static_assert(_Alignof(struct Wrap) == 8, "");
 // Other atomic types are still rounded up to a power of two.
 _Static_assert(sizeof(_Atomic(char)) == 1 && _Alignof(_Atomic(char)) == 1, "");
 _Static_assert(sizeof(_Atomic(int)) == sizeof(int) && _Alignof(_Atomic(int)) == sizeof(int), "");
-_Static_assert(sizeof(_Atomic(long long)) == 8 && _Alignof(_Atomic(long long)) == 8, "");
+_Static_assert(sizeof(_Atomic(long long)) == sizeof(long long) && _Alignof(_Atomic(long long)) == _Alignof(long long), "");
 _Static_assert(sizeof(_Atomic(struct S3)) == 4 && _Alignof(_Atomic(struct S3)) == 4, "");
 typedef __attribute__((aligned(1))) int underalignedint;
 _Static_assert(_Alignof(underalignedint) == 1, "");

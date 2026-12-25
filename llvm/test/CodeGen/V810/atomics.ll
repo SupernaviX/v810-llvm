@@ -21,3 +21,59 @@ entry:
   store atomic i32 1, ptr %ptr1 release, align 4
   ret void
 }
+
+define i32 @test_atomic_cas_i32(ptr %ptr1, i32 %old, i32 %new) {
+; CHECK-LABEL: test_atomic_cas_i32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    mov r8, r30
+; CHECK-NEXT:    caxi 0[r6], r7
+; CHECK-NEXT:    mov r7, r10
+; CHECK-NEXT:    jmp [r31]
+entry:
+  %0 = cmpxchg ptr %ptr1, i32 %old, i32 %new acquire acquire
+  %1 = extractvalue { i32, i1 } %0, 0
+  ret i32 %1
+}
+
+define i8 @test_atomic_cas_i8(ptr %ptr1, i8 %old, i8 %new) {
+; CHECK-LABEL: test_atomic_cas_i8:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    mov -4, r10
+; CHECK-NEXT:    mov r6, r9
+; CHECK-NEXT:    shl 3, r6
+; CHECK-NEXT:    andi 255, r8, r8
+; CHECK-NEXT:    andi 255, r7, r7
+; CHECK-NEXT:    and r10, r9
+; CHECK-NEXT:    andi 24, r6, r6
+; CHECK-NEXT:    movea 255, r0, r10
+; CHECK-NEXT:    ld.w 0[r9], r11
+; CHECK-NEXT:    shl r6, r10
+; CHECK-NEXT:    shl r6, r8
+; CHECK-NEXT:    shl r6, r7
+; CHECK-NEXT:    not r10, r12
+; CHECK-NEXT:    and r12, r11
+; CHECK-NEXT:  .LBB3_1: # %partword.cmpxchg.loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    mov r11, r30
+; CHECK-NEXT:    mov r11, r10
+; CHECK-NEXT:    or r8, r30
+; CHECK-NEXT:    or r7, r10
+; CHECK-NEXT:    caxi 0[r9], r10
+; CHECK-NEXT:    setf e, r13
+; CHECK-NEXT:    cmp 0, r13
+; CHECK-NEXT:    bne .LBB3_3
+; CHECK-NEXT:  # %bb.2: # %partword.cmpxchg.failure
+; CHECK-NEXT:    # in Loop: Header=BB3_1 Depth=1
+; CHECK-NEXT:    mov r10, r13
+; CHECK-NEXT:    and r12, r13
+; CHECK-NEXT:    cmp r13, r11
+; CHECK-NEXT:    mov r13, r11
+; CHECK-NEXT:    bne .LBB3_1
+; CHECK-NEXT:  .LBB3_3: # %partword.cmpxchg.end
+; CHECK-NEXT:    shr r6, r10
+; CHECK-NEXT:    jmp [r31]
+entry:
+  %0 = cmpxchg ptr %ptr1, i8 %old, i8 %new acquire acquire
+  %1 = extractvalue { i8, i1 } %0, 0
+  ret i8 %1
+}

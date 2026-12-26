@@ -40,10 +40,10 @@ RelExpr V810::getRelExpr(RelType type, const Symbol &s,
   case R_V810_LO:
   case R_V810_HI:
   case R_V810_HI_S:
-  case R_V810_SDAOFF:
   case R_V810_ZDAOFF:
-  case R_V810_TDAOFF:
     return R_ABS;
+  case R_V810_SDAOFF:
+    return RE_V810_GP;
   case R_V810_DISP8:
   case R_V810_DISP16:
   case R_V810_DISP32:
@@ -83,10 +83,12 @@ void V810::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
     case R_V810_HI:
     case R_V810_HI_S:
     case R_V810_LO:
-    case R_V810_SDAOFF:
     case R_V810_ZDAOFF:
-    case R_V810_TDAOFF:
       expr = R_ABS;
+      break;
+
+    case R_V810_SDAOFF:
+      expr = RE_V810_GP;
       break;
 
     case R_V810_9_PCREL:
